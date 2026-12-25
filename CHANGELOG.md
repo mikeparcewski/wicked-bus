@@ -9,10 +9,11 @@
   (`emit ... --subdomain -h`), help is printed, nothing runs and the exit code is 1.
 
 ### Documentation
-- **The `subscribe` examples deliver.** They carry the required `--plugin <name>`, their filters name
-  the producer, and the JavaScript ones call the current API; a test runs each one. The README
-  subscribes before it emits, shows `--cursor-init oldest`, and says `init` creates the data directory
-  when npm skips the postinstall (#114).
+- **The `subscribe` examples are corrected** (#114). They carry the required `--plugin <name>`, their
+  filters name the producer, and the JavaScript ones call the current API. Examples about garden, crew
+  and QE name events found in the producers' source. The README subscribes before it emits, shows
+  `--cursor-init oldest`, and says `init` creates the data directory when npm skips the postinstall.
+- **The WB-003 recovery command uses `--from-event-id`**; the documented `--event-id` does not exist.
 
 ## [2.4.0] — 2026-10-10
 

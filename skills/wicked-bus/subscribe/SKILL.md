@@ -23,17 +23,18 @@ Check that wicked-bus is initialized. If not, trigger `wicked-bus-init`.
 ### Subscribe to events (streaming)
 
 ```bash
-# Every crew run event, e.g. wicked.crew.run.launched
+# Runs requested over the bus (wicked.crew.run.requested) and their launches
+# (wicked.crew.run.launched). Runs started any other way are not announced here.
 npx wicked-bus subscribe --plugin my-consumer --filter 'wicked.crew.run.*'
 
 # Every QE gate event stamped with the qe domain, e.g. wicked.qe.gate.passed
 npx wicked-bus subscribe --plugin my-consumer --filter 'wicked.qe.gate.*@qe'
 
-# Everything from a domain, e.g. wicked.garden.gate.decided from wicked-garden
+# Everything from a domain, e.g. wicked.garden.archetype.advanced from wicked-garden
 npx wicked-bus subscribe --plugin my-consumer --filter '*@wicked-garden'
 
-# Without auto-acknowledgment, e.g. wicked.crew.phase.transitioned
-npx wicked-bus subscribe --plugin my-consumer --filter 'wicked.crew.phase.*' --no-ack
+# Without auto-acknowledgment, e.g. wicked.garden.archetype.completed
+npx wicked-bus subscribe --plugin my-consumer --filter 'wicked.garden.archetype.*' --no-ack
 ```
 
 Output is NDJSON — one JSON object per line per event.
@@ -104,7 +105,7 @@ async function checkBusEvents() {
     const db = openDb(loadConfig());
 
     // The cursor carries its filter, set when it was registered,
-    // e.g. 'wicked.garden.gate.*' for wicked.garden.gate.decided
+    // e.g. 'wicked.garden.archetype.*' for wicked.garden.archetype.advanced
     const events = poll(db, myCursorId, { batchSize: 50 });
 
     for (const event of events) {

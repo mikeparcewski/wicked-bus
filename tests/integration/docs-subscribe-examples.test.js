@@ -1,11 +1,11 @@
 /**
- * The documented subscribe examples deliver the events they are about (#114).
+ * Each documented subscribe example receives the event its doc names (#114).
  *
- * Every `subscribe` and subscriber `register` command in the docs runs as
- * written, through the CLI, against its own temporary store. Then the event the
- * doc names for it is emitted, and must be delivered. The JavaScript examples
- * run too. A filter that matches nothing is accepted in silence, so only
- * delivery shows that an example works.
+ * Every `subscribe` and subscriber `register` command in the documents listed
+ * below runs through the CLI against its own temporary store. The test then
+ * emits the named event itself, and it must be delivered: a filter that matches
+ * nothing is accepted in silence. It does not show that a producer emits the
+ * event; check a name against the producer's source before you add it here.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawn } from 'node:child_process';
@@ -29,18 +29,18 @@ const EXAMPLES = {
     ['wicked.engine.stage.completed', 'engine'],
     ['wicked.qe.gate.passed', 'qe'],
     ['wicked.qe.gate.failed', 'qe'],
-    ['wicked.garden.gate.decided', 'wicked-garden'],
-    ['wicked.crew.phase.transitioned', 'wicked-garden'],
+    ['wicked.garden.archetype.advanced', 'wicked-garden'],
+    ['wicked.garden.archetype.hard_gate_passed', 'wicked-garden'],
   ],
   'skills/wicked-bus/naming/SKILL.md': [
-    ['wicked.crew.phase.started', 'wicked-crew'],
-    ['wicked.crew.phase.started', 'wicked-crew'],
+    ['wicked.crew.project.created', 'wicked-crew'],
+    ['wicked.crew.project.created', 'wicked-crew'],
   ],
   'skills/wicked-bus/subscribe/SKILL.md': [
     ['wicked.crew.run.launched', 'wicked-core'],
     ['wicked.qe.gate.passed', 'qe'],
-    ['wicked.garden.gate.decided', 'wicked-garden'],
-    ['wicked.crew.phase.transitioned', 'wicked-garden'],
+    ['wicked.garden.archetype.advanced', 'wicked-garden'],
+    ['wicked.garden.archetype.completed', 'wicked-garden'],
     ['wicked.crew.run.launched', 'wicked-core'],
     ['wicked.crew.run.launched', 'wicked-core'],
   ],
@@ -135,6 +135,25 @@ describe('documented subscribe examples', () => {
     expect(drain([...fromStart, '--cursor-init', 'oldest'])).toEqual(['wicked.myplugin.task.completed']);
   });
 
+  for (const doc of ['USERS_GUIDE.md', 'skills/wicked-bus/query/SKILL.md']) {
+    it(`${doc}: the documented replay recovers a cursor behind the sweep (WB-003)`, () => {
+      const { cursor_id } = register(bus.db, { plugin: 'p', role: 'subscriber', filter: 'wicked.qe.gate.*', cursor_init: 'oldest' });
+      for (let i = 0; i < 4; i++) send(['wicked.qe.gate.passed', 'qe']);
+      bus.db.prepare('DELETE FROM events WHERE event_id <= 2').run(); // swept
+      const subscribe = ['subscribe', '--plugin', 'p', '--cursor-id', cursor_id, '--on-stale', 'fail'];
+      const stale = run([...subscribe, '--once'], { dataDir: bus.dir });
+      expect(stale.exitCode).toBe(3);
+      const oldest = JSON.parse(stale.stderr).context.oldest_available_event_id;
+
+      const replays = commands(doc).filter((args) => args[0] === 'replay' && args.includes('{oldest_available_event_id}'));
+      expect(replays).toHaveLength(1);
+      const args = replays[0].map((arg) => ({ '{your-cursor}': cursor_id, '{cursor_id}': cursor_id, '{oldest_available_event_id}': String(oldest) })[arg] ?? arg);
+      const result = run(args, { dataDir: bus.dir });
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(drain(subscribe)).toHaveLength(2); // both events that survived
+    });
+  }
+
   /** Run a JavaScript example; `until` ends one that loops. Resolves with its output. */
   function runScript(code, { onOutput = () => {}, until = null } = {}) {
     const file = join(bus.dir, 'example.mjs');
@@ -177,8 +196,8 @@ describe('documented subscribe examples', () => {
   });
 
   it('subscribe skill JavaScript: the fire-and-forget subscriber acknowledges the event', async () => {
-    const { cursor_id } = register(bus.db, { plugin: 'p', role: 'subscriber', filter: 'wicked.garden.gate.*', cursor_init: 'latest' });
-    send(['wicked.garden.gate.decided', 'wicked-garden']);
+    const { cursor_id } = register(bus.db, { plugin: 'p', role: 'subscriber', filter: 'wicked.garden.archetype.*', cursor_init: 'latest' });
+    send(['wicked.garden.archetype.advanced', 'wicked-garden']);
     const code = script('skills/wicked-bus/subscribe/SKILL.md', 'async function checkBusEvents');
     await runScript(`const myCursorId = '${cursor_id}';\n${code}\nawait checkBusEvents();`);
     expect(lastAcked()).toBe(1);
