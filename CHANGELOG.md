@@ -9,8 +9,10 @@
   (`emit ... --subdomain -h`), help is printed, nothing runs and the exit code is 1.
 
 ### Documentation
-- **The `subscribe` examples carry the required `--plugin <name>`**, and the README says `init`
-  creates the data directory when npm skips the postinstall (#114).
+- **The `subscribe` examples deliver.** They carry the required `--plugin <name>`, their filters name
+  the producer, and the JavaScript ones call the current API; a test runs each one. The README
+  subscribes before it emits, shows `--cursor-init oldest`, and says `init` creates the data directory
+  when npm skips the postinstall (#114).
 
 ## [2.4.0] — 2026-10-10
 

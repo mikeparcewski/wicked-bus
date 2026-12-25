@@ -21,7 +21,7 @@ const SUBSCRIBE_USAGE = {
   },
   options: {
     '--filter <pattern>':
-      "Event type filter, e.g. 'wicked.test.run.*' or '*@wicked-testing'. Default: all events.",
+      "Event type filter, e.g. 'wicked.test.run.*' or '*@wicked-garden'. Default: all events.",
     '--cursor-id <id>':
       'Resume an explicit cursor instead of resolving one by (plugin, filter).',
     '--cursor-init <oldest|latest>':

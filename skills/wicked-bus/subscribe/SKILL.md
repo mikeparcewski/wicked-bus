@@ -23,20 +23,25 @@ Check that wicked-bus is initialized. If not, trigger `wicked-bus-init`.
 ### Subscribe to events (streaming)
 
 ```bash
-# All run events from any source
-npx wicked-bus subscribe --plugin my-consumer --filter 'wicked.run.*'
+# Every crew run event, e.g. wicked.crew.run.launched
+npx wicked-bus subscribe --plugin my-consumer --filter 'wicked.crew.run.*'
 
-# Only from a specific domain
-npx wicked-bus subscribe --plugin my-consumer --filter 'wicked.run.*@wicked-crew'
+# Every QE gate event stamped with the qe domain, e.g. wicked.qe.gate.passed
+npx wicked-bus subscribe --plugin my-consumer --filter 'wicked.qe.gate.*@qe'
 
-# Everything from a domain
+# Everything from a domain, e.g. wicked.garden.gate.decided from wicked-garden
 npx wicked-bus subscribe --plugin my-consumer --filter '*@wicked-garden'
 
-# Without auto-acknowledgment
-npx wicked-bus subscribe --plugin my-consumer --filter 'wicked.phase.*' --no-ack
+# Without auto-acknowledgment, e.g. wicked.crew.phase.transitioned
+npx wicked-bus subscribe --plugin my-consumer --filter 'wicked.crew.phase.*' --no-ack
 ```
 
 Output is NDJSON — one JSON object per line per event.
+
+The producer is the second segment, so a filter must name it: `wicked.run.*` matches no
+`wicked.<domain>.<noun>.<verb>` event.
+A new subscription starts at the latest event. Add `--cursor-init oldest` the first time to read
+what is already in the bus as well.
 
 ### Register then poll manually
 
@@ -45,14 +50,14 @@ Output is NDJSON — one JSON object per line per event.
 npx wicked-bus register \
   --role subscriber \
   --plugin my-consumer \
-  --filter 'wicked.run.*' \
+  --filter 'wicked.crew.run.*' \
   --cursor-init latest
 
 # Poll (uses cursor from registration)
-npx wicked-bus subscribe --plugin my-consumer --filter 'wicked.run.*'
+npx wicked-bus subscribe --plugin my-consumer --filter 'wicked.crew.run.*'
 
 # Manual ack
-npx wicked-bus ack --cursor-id {cursor_id} --event-id {event_id}
+npx wicked-bus ack --cursor-id {cursor_id} --last-event-id {event_id}
 ```
 
 ## Programmatic Usage (Node.js)
@@ -60,38 +65,29 @@ npx wicked-bus ack --cursor-id {cursor_id} --event-id {event_id}
 ### Basic poll loop
 
 ```javascript
-import { poll, ack } from 'wicked-bus';
-import { loadConfig } from 'wicked-bus/lib/config.js';
-import { openDb } from 'wicked-bus/lib/db.js';
-import { register } from 'wicked-bus/lib/register.js';
+import { poll, ack, register, loadConfig, openDb } from 'wicked-bus';
 
-const config = loadConfig();
-const db = openDb(config);
+const db = openDb(loadConfig());
 
-// Register (idempotent — safe to call on every startup)
+// Register once and keep the cursor id: each call adds a new subscription.
 const sub = register(db, {
   plugin: 'my-consumer',
   role: 'subscriber',
-  event_type_filter: 'wicked.run.*',
-  cursor_init: 'latest',
+  filter: 'wicked.crew.run.*', // e.g. wicked.crew.run.launched
+  cursor_init: 'oldest', // 'latest' skips the events already in the bus
 });
 
 // Poll for new events
-const events = poll(db, config, {
-  cursor_id: sub.cursor_id,
-  filter: 'wicked.run.*',
-  batch_size: 10,
-});
+const events = poll(db, sub.cursor_id, { batchSize: 10 });
 
-for (const event of events.events) {
+for (const event of events) {
   console.log(event.event_type, event.payload);
   // Process the event...
 }
 
 // Acknowledge (advances the cursor)
-if (events.events.length > 0) {
-  const lastId = events.events[events.events.length - 1].event_id;
-  ack(db, { cursor_id: sub.cursor_id, event_id: lastId });
+if (events.length > 0) {
+  ack(db, sub.cursor_id, events.at(-1).event_id);
 }
 
 db.close();
@@ -104,26 +100,19 @@ Plugins that react to bus events but should never block:
 ```javascript
 async function checkBusEvents() {
   try {
-    const { poll, ack } = await import('wicked-bus');
-    const { loadConfig } = await import('wicked-bus/lib/config.js');
-    const { openDb } = await import('wicked-bus/lib/db.js');
+    const { poll, ack, loadConfig, openDb } = await import('wicked-bus');
+    const db = openDb(loadConfig());
 
-    const config = loadConfig();
-    const db = openDb(config);
+    // The cursor carries its filter, set when it was registered,
+    // e.g. 'wicked.garden.gate.*' for wicked.garden.gate.decided
+    const events = poll(db, myCursorId, { batchSize: 50 });
 
-    const result = poll(db, config, {
-      cursor_id: myCursorId,
-      filter: 'wicked.phase.*@wicked-garden',
-      batch_size: 50,
-    });
-
-    for (const event of result.events) {
+    for (const event of events) {
       // React to the event (non-blocking)
     }
 
-    if (result.events.length > 0) {
-      const lastId = result.events[result.events.length - 1].event_id;
-      ack(db, { cursor_id: myCursorId, event_id: lastId });
+    if (events.length > 0) {
+      ack(db, myCursorId, events.at(-1).event_id);
     }
 
     db.close();
@@ -160,7 +149,7 @@ async function checkBusEvents() {
 - **At-least-once**: unacked events are re-delivered on next poll
 - **Cursor-based**: each subscriber has its own cursor position
 - **Batch polling**: use `batch_size` to control how many events per poll
-- **Visibility filter**: events past `expires_at` are invisible to poll
+- **Expiry**: an expired event is still delivered until the TTL sweep removes it
 - **WB-003 warning**: if your cursor is behind the oldest event, you may have missed events
 
 ## Error Handling
