@@ -5,7 +5,8 @@
 ### Fixed
 - **`--help` and `-h` print usage for every command and touch nothing** (#119). They used to run the
   command: `cleanup --help` ran a real cleanup. `wicked-bus --help` now exits 0, and
-  `wicked-bus-install --help` no longer installs the skills.
+  `wicked-bus-install --help` no longer installs the skills. Where an option's value belongs
+  (`emit ... --subdomain -h`), help is printed, nothing runs and the exit code is 1.
 
 ### Documentation
 - **The `subscribe` examples carry the required `--plugin <name>`**, and the README says `init`

@@ -57,11 +57,31 @@ describe('CLI: help', () => {
 
   it('wins after other flags, after a subcommand and before a stray word', () => {
     expectHelpOnly(['cleanup', '--db-path', join(home, 'x.db'), '--help']);
-    expectHelpOnly(['cleanup', '--db-path', '-h']);
+    expectHelpOnly(['cleanup', '--dry-run', '--help']);
+    expectHelpOnly(['cleanup', '--archive', '--tiered', '-h']);
+    expectHelpOnly(['subscribe', '--no-ack', '--once', '-h']);
     expectHelpOnly(['dlq', 'list', '--help']);
     expectHelpOnly(['daemon', 'start', '-h']);
     expectHelpOnly(['register', '--help', 'subscriber']);
     expectHelpOnly(['subscribe', '--plugin', 'p', '--help', 'x']);
+  });
+
+  it('in place of an option value: prints help, runs nothing and fails', () => {
+    for (const args of [
+      ['emit', '--type', 'wicked.a.b.done', '--domain', 'd', '--payload', '{}', '--subdomain', '-h'],
+      ['emit', '--type', 'wicked.a.b.done', '--domain', 'd', '--payload', '{}', '--subdomain', '--help'],
+      ['cleanup', '--db-path', '-h'],
+      ['cleanup', '--retention-days', '--help', '--dry-run'],
+      ['subscribe', '--plugin', '-h'],
+    ]) {
+      const result = run(args, opts);
+      expect(result.exitCode, args.join(' ')).toBe(1);
+      expect(JSON.parse(result.stdout).usage).toContain('wicked-bus');
+      const err = JSON.parse(result.stderr);
+      expect(err.error).toBe('WB-001');
+      expect(err.message).toMatch(/needs a value/);
+      expect(readdirSync(home)).toEqual([]);
+    }
   });
 
   it('wicked-bus-install --help and -h install nothing', () => {
