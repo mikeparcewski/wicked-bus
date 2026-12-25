@@ -354,7 +354,9 @@ event 50 but before acking, events 1–50 are all re-delivered on restart.
 
 ## 6. Acknowledging Events
 
-Acknowledgment is explicit and mandatory. wicked-bus never auto-advances the cursor.
+With `poll()`, acknowledgment is explicit and mandatory: it never advances the cursor. The
+`wicked-bus subscribe` command acknowledges each event once it is printed, so a restart skips printed
+events you had not processed; pass `--no-ack` to acknowledge them yourself.
 
 ### CLI ack
 

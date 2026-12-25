@@ -44,18 +44,22 @@ The producer is the second segment, so a filter must name it: `wicked.run.*` mat
 A new subscription starts at the latest event. Add `--cursor-init oldest` the first time to read
 what is already in the bus as well.
 
+`subscribe` acknowledges each event once it is printed, so a restart skips printed events you had not
+processed. With `--no-ack`, acknowledge them yourself (below); until then they are printed again.
+
 ### Register then poll manually
 
 ```bash
-# Register as subscriber
+# Register as subscriber; prints the cursor_id. Each register adds a new cursor.
 npx wicked-bus register \
   --role subscriber \
   --plugin my-consumer \
   --filter 'wicked.crew.run.*' \
   --cursor-init latest
 
-# Poll (uses cursor from registration)
-npx wicked-bus subscribe --plugin my-consumer --filter 'wicked.crew.run.*'
+# Poll with that cursor
+npx wicked-bus subscribe --plugin my-consumer --filter 'wicked.crew.run.*' \
+  --cursor-id {cursor_id} --no-ack
 
 # Manual ack
 npx wicked-bus ack --cursor-id {cursor_id} --last-event-id {event_id}
@@ -149,7 +153,7 @@ async function checkBusEvents() {
 
 - **At-least-once**: unacked events are re-delivered on next poll
 - **Cursor-based**: each subscriber has its own cursor position
-- **Batch polling**: use `batch_size` to control how many events per poll
+- **Batch polling**: use `batchSize` (CLI: `--batch-size`) to control how many events per poll
 - **Expiry**: an expired event is still delivered until the TTL sweep removes it
 - **WB-003 warning**: if your cursor is behind the oldest event, you may have missed events
 

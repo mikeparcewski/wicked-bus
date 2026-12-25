@@ -61,8 +61,10 @@ const CLI_TARGETS = [
 
 const args = argv.slice(2);
 
-// Help: print usage and exit 0 before any detection or filesystem work.
-if (args.includes("--help") || args.includes("-h")) {
+// Help: print usage before any detection or filesystem work, and exit 0, or 1
+// where it stands in place of an option's value (as the wicked-bus CLI does).
+const isHelp = (arg) => arg === "--help" || arg === "-h";
+if (args.some(isHelp)) {
   console.log(`wicked-bus-install: install the wicked-bus skills into your AI CLIs
 
 USAGE
@@ -73,6 +75,11 @@ OPTIONS
   --cli=<name>    Install into one CLI only (comma-separated for several)
   --path=<dir>    Install into a specific config root, e.g. --path=~/.claude
   -h, --help      Show this help`);
+  const at = args.findIndex((arg, i) => isHelp(arg) && ["--cli", "--path"].includes(args[i - 1]));
+  if (at !== -1) {
+    console.error(`Error: ${args[at - 1]} needs a value, got ${args[at]}: printed help, installed nothing`);
+    process.exit(1);
+  }
   process.exit(0);
 }
 

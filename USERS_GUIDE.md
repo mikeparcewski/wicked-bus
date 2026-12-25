@@ -215,10 +215,9 @@ wicked-bus subscribe --plugin my-consumer --filter 'wicked.qe.gate.*'
 wicked-bus subscribe --plugin my-consumer --filter 'wicked.qe.gate.*@qe'
 ```
 
-The reference consumer is **wicked-crew**: its daemon registers a durable
-subscriber (plugin `wicked-crew`, filter `wicked.qe.**`) and folds gate results
-into its acceptance view (`GET /runs/:id/acceptance`) — the ledger stays the
-system of record, so a lost or replayed event can never flip a verdict.
+These events are notifications. The ledger is the system of record: wicked-crew
+reads QE verdicts for its acceptance view (`GET /runs/:id/acceptance`) from
+there, so a lost or replayed event can never flip a verdict.
 
 ### 2. Workflow phase progress — domain `wicked-garden`, produced by garden's phase manager
 

@@ -84,13 +84,18 @@ describe('CLI: help', () => {
     }
   });
 
-  it('wicked-bus-install --help and -h install nothing', () => {
-    for (const flag of ['--help', '-h']) {
-      const result = spawnSync('node', [join(ROOT, 'install.mjs'), flag], {
+  it('wicked-bus-install: --help and -h install nothing, and fail in place of a value', () => {
+    for (const [args, status] of [
+      [['--help'], 0], [['-h'], 0], [['--cli=claude', '-h'], 0], [['--cli', 'claude', '--help'], 0],
+      [['--cli', '-h'], 1], [['--cli', '--help'], 1], [['--path', '-h'], 1], [['--path', '--help'], 1],
+    ]) {
+      const result = spawnSync('node', [join(ROOT, 'install.mjs'), ...args], {
         env: { ...process.env, ...opts.env }, encoding: 'utf8',
       });
-      expect(result.status).toBe(0);
+      expect(result.status, args.join(' ')).toBe(status);
       expect(result.stdout).toContain('USAGE');
+      if (status === 1) expect(result.stderr).toMatch(/needs a value/);
+      else expect(result.stderr).toBe('');
       expect(readdirSync(home)).toEqual([]);
     }
   });
