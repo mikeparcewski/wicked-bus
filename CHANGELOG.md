@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+- **`--help` and `-h` print usage for every command and touch nothing** (#119). They used to run the
+  command: `cleanup --help` ran a real cleanup. `wicked-bus --help` now exits 0, and
+  `wicked-bus-install --help` no longer installs the skills.
+
 ## [2.4.0] — 2026-10-10
 
 ### Changed

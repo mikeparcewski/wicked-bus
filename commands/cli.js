@@ -49,7 +49,7 @@ function printUsage() {
       'cleanup', 'register', 'deregister', 'list', 'ack',
       'dlq', 'daemon', 'ui',
     ],
-    global_flags: ['--db-path <path>', '--json', '--log-level <level>'],
+    global_flags: ['-h, --help', '--db-path <path>', '--json', '--log-level <level>'],
   };
   process.stdout.write(JSON.stringify(usage, null, 2) + '\n');
 }
@@ -77,6 +77,18 @@ async function main() {
   if (command === '--version' || command === '-v') {
     process.stdout.write(readVersion() + '\n');
     process.exit(0);
+  }
+
+  // Help wins over the command, wherever it appears, and is answered here so
+  // that no command opens or changes the store first.
+  if (argv.includes('--help') || argv.includes('-h')) {
+    if (command === 'subscribe') {
+      const { printSubscribeUsage } = await import('./cmd-subscribe.js');
+      printSubscribeUsage();
+    } else {
+      printUsage();
+    }
+    return;
   }
 
   const flagArgv = argv.slice(1);

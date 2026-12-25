@@ -1,0 +1,77 @@
+/**
+ * `--help` and `-h` win over every command: usage on stdout, exit 0, and
+ * nothing opened or changed. HOME points into the temp dir too, so a command
+ * that did run could never reach a real store.
+ */
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { join, dirname } from 'node:path';
+import { mkdtempSync, rmSync, readdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { run } from './helpers.js';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const COMMANDS = [
+  'init', 'emit', 'subscribe', 'status', 'replay', 'cleanup', 'register',
+  'deregister', 'list', 'ack', 'dlq', 'daemon', 'ui',
+];
+
+describe('CLI: help', () => {
+  let home;
+  let opts;
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'wb-cli-help-'));
+    opts = {
+      dataDir: join(home, 'bus'),
+      env: { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: join(home, '.claude') },
+    };
+  });
+
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  function expectHelpOnly(args) {
+    const result = run(args, opts);
+    expect(result.stderr).toBe('');
+    expect(result.exitCode).toBe(0);
+    const usage = JSON.parse(result.stdout);
+    expect(usage.usage).toContain('wicked-bus');
+    expect(readdirSync(home)).toEqual([]);
+    return usage;
+  }
+
+  it('covers every command the usage lists', () => {
+    expect(expectHelpOnly(['--help']).commands).toEqual(COMMANDS);
+    expect(expectHelpOnly(['-h']).commands).toEqual(COMMANDS);
+  });
+
+  for (const command of COMMANDS) {
+    it(`${command}: --help and -h print usage and touch nothing`, () => {
+      expectHelpOnly([command, '--help']);
+      expectHelpOnly([command, '-h']);
+    });
+  }
+
+  it('wins after other flags, after a subcommand and before a stray word', () => {
+    expectHelpOnly(['cleanup', '--db-path', join(home, 'x.db'), '--help']);
+    expectHelpOnly(['cleanup', '--db-path', '-h']);
+    expectHelpOnly(['dlq', 'list', '--help']);
+    expectHelpOnly(['daemon', 'start', '-h']);
+    expectHelpOnly(['register', '--help', 'subscriber']);
+    expectHelpOnly(['subscribe', '--plugin', 'p', '--help', 'x']);
+  });
+
+  it('wicked-bus-install --help and -h install nothing', () => {
+    for (const flag of ['--help', '-h']) {
+      const result = spawnSync('node', [join(ROOT, 'install.mjs'), flag], {
+        env: { ...process.env, ...opts.env }, encoding: 'utf8',
+      });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('USAGE');
+      expect(readdirSync(home)).toEqual([]);
+    }
+  });
+});
