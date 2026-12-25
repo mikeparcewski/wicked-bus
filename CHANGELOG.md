@@ -7,6 +7,10 @@
   command: `cleanup --help` ran a real cleanup. `wicked-bus --help` now exits 0, and
   `wicked-bus-install --help` no longer installs the skills.
 
+### Documentation
+- **The `subscribe` examples carry the required `--plugin <name>`**, and the README says `init`
+  creates the data directory when npm skips the postinstall (#114).
+
 ## [2.4.0] — 2026-10-10
 
 ### Changed

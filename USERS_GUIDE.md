@@ -160,8 +160,8 @@ Because the stage lives in `subdomain` and the engine in `domain`, subscribers
 get expressive filters for free:
 
 ```bash
-wicked-bus subscribe --filter 'wicked.engine.stage.*'   # every stage transition
-wicked-bus subscribe --filter '*@engine'                # everything that engine emits
+wicked-bus subscribe --plugin my-consumer --filter 'wicked.engine.stage.*'   # every stage transition
+wicked-bus subscribe --plugin my-consumer --filter '*@engine'                # everything that engine emits
 ```
 
 These events **announce** transitions; they do not **store** lifecycle state. The
@@ -209,10 +209,10 @@ Gate events carry an 8-field payload: `run_id`, `context`, `gate_verdict`,
 
 ```bash
 # Every QE acceptance-gate outcome
-wicked-bus subscribe --filter 'wicked.qe.gate.*'
+wicked-bus subscribe --plugin my-consumer --filter 'wicked.qe.gate.*'
 
 # Explicit about the producer domain (the domain column is `qe`)
-wicked-bus subscribe --filter 'wicked.qe.gate.*@qe'
+wicked-bus subscribe --plugin my-consumer --filter 'wicked.qe.gate.*@qe'
 ```
 
 The reference consumer is **wicked-crew**: its daemon registers a durable
@@ -233,10 +233,10 @@ own domains:
 
 ```bash
 # Every garden phase-gate signal
-wicked-bus subscribe --filter 'wicked.garden.gate.*'
+wicked-bus subscribe --plugin my-consumer --filter 'wicked.garden.gate.*'
 
 # Every phase transition
-wicked-bus subscribe --filter 'wicked.crew.phase.*'
+wicked-bus subscribe --plugin my-consumer --filter 'wicked.crew.phase.*'
 ```
 
 ### Why they are separate

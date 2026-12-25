@@ -69,7 +69,8 @@ but does **not** expose the CLI — prefix CLI calls with `npx` in that case).
 wicked-bus init
 ```
 
-Creates `~/.something-wicked/wicked-bus/` with a WAL-mode SQLite database.
+Creates `~/.something-wicked/wicked-bus/` with a WAL-mode SQLite database. Run it even if npm
+warned that it skipped the package's postinstall script: `init` creates the data directory itself.
 
 ### Emit an event
 
@@ -83,10 +84,11 @@ wicked-bus emit \
 ### Subscribe to events
 
 ```bash
-wicked-bus subscribe --filter 'wicked.myplugin.task.*'
+wicked-bus subscribe --plugin my-consumer --filter 'wicked.myplugin.task.*'
 ```
 
-Streams events as NDJSON. Use `--filter` with wildcards and `@domain` scoping.
+Streams events as NDJSON. `--plugin` is required: it names the subscriber, and your place in the
+stream is kept per plugin and filter. Use `--filter` with wildcards and `@domain` scoping.
 
 ## Programmatic API
 

@@ -69,8 +69,8 @@ new event_type per pipeline stage — reuse one type and vary `subdomain`.
 wicked-bus emit --type 'wicked.crew.phase.started' \
   --domain 'wicked-crew' --subdomain 'crew.phase' --payload '{"phase":"build"}'
 
-wicked-bus subscribe --filter 'wicked.crew.phase.*'   # a producer's noun family
-wicked-bus subscribe --filter '*@wicked-crew'         # everything from a domain
+wicked-bus subscribe --plugin my-consumer --filter 'wicked.crew.phase.*'   # a producer's noun family
+wicked-bus subscribe --plugin my-consumer --filter '*@wicked-crew'         # everything from a domain
 ```
 
 Remember: the bus is transport, not the system of record — payloads carry a

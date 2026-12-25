@@ -24,16 +24,16 @@ Check that wicked-bus is initialized. If not, trigger `wicked-bus-init`.
 
 ```bash
 # All run events from any source
-npx wicked-bus subscribe --filter 'wicked.run.*'
+npx wicked-bus subscribe --plugin my-consumer --filter 'wicked.run.*'
 
 # Only from a specific domain
-npx wicked-bus subscribe --filter 'wicked.run.*@wicked-crew'
+npx wicked-bus subscribe --plugin my-consumer --filter 'wicked.run.*@wicked-crew'
 
 # Everything from a domain
-npx wicked-bus subscribe --filter '*@wicked-garden'
+npx wicked-bus subscribe --plugin my-consumer --filter '*@wicked-garden'
 
 # Without auto-acknowledgment
-npx wicked-bus subscribe --filter 'wicked.phase.*' --no-ack
+npx wicked-bus subscribe --plugin my-consumer --filter 'wicked.phase.*' --no-ack
 ```
 
 Output is NDJSON — one JSON object per line per event.
