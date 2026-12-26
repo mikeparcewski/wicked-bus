@@ -160,8 +160,8 @@ Because the stage lives in `subdomain` and the engine in `domain`, subscribers
 get expressive filters for free:
 
 ```bash
-wicked-bus subscribe --filter 'wicked.engine.stage.*'   # every stage transition
-wicked-bus subscribe --filter '*@engine'                # everything that engine emits
+wicked-bus subscribe --plugin my-consumer --filter 'wicked.engine.stage.*'   # every stage transition
+wicked-bus subscribe --plugin my-consumer --filter '*@engine'                # everything that engine emits
 ```
 
 These events **announce** transitions; they do not **store** lifecycle state. The
@@ -209,47 +209,57 @@ Gate events carry an 8-field payload: `run_id`, `context`, `gate_verdict`,
 
 ```bash
 # Every QE acceptance-gate outcome
-wicked-bus subscribe --filter 'wicked.qe.gate.*'
+wicked-bus subscribe --plugin my-consumer --filter 'wicked.qe.gate.*'
 
 # Explicit about the producer domain (the domain column is `qe`)
-wicked-bus subscribe --filter 'wicked.qe.gate.*@qe'
+wicked-bus subscribe --plugin my-consumer --filter 'wicked.qe.gate.*@qe'
 ```
 
-The reference consumer is **wicked-crew**: its daemon registers a durable
-subscriber (plugin `wicked-crew`, filter `wicked.qe.**`) and folds gate results
-into its acceptance view (`GET /runs/:id/acceptance`) — the ledger stays the
-system of record, so a lost or replayed event can never flip a verdict.
+These events are notifications. The ledger is the system of record: wicked-crew
+reads QE verdicts for its acceptance view (`GET /runs/:id/acceptance`) from
+there, so a lost or replayed event can never flip a verdict.
 
-### 2. Workflow phase gates — produced by `wicked-garden` and the crew engine
+### 2. Workflow phase progress — domain `wicked-garden`, produced by garden's phase manager
 
-Phase-gate decisions in governed workflows are announced under the producers'
-own domains:
+When a wicked-garden project runs in archetype mode, its phase manager
+(`scripts/crew/phase_manager.py`) announces each step:
 
-| Event type | Producer `domain` | Emitted when |
-|------------|-------------------|--------------|
-| `wicked.garden.gate.decided` | `wicked-garden` | A phase gate returned APPROVE, CONDITIONAL, or REJECT — the decision detail lives in the payload |
-| `wicked.garden.gate.blocked` | `wicked-garden` | A phase gate returned REJECT — phase advancement blocked (the "stop" signal) |
-| `wicked.crew.phase.transitioned` | `wicked-garden` | The coarse phase-transition fact (`phase_from` → `phase_to`) each approved transition emits |
+| Event type | Emitted when |
+|------------|--------------|
+| `wicked.garden.archetype.created` | An archetype-mode project was created — carries its `phase_plan` |
+| `wicked.garden.archetype.advanced` | A phase was approved — carries `phase` and `next_phase` |
+| `wicked.garden.archetype.hard_gate_passed` | The approval carried a named confirmer — `confirmed_by` and `confirmation_evidence` |
+| `wicked.garden.archetype.completed` | The approval completed the project — carries `final_phase` |
+
+Apart from `created`, these announce approvals only: a phase that is not approved emits nothing.
 
 ```bash
-# Every garden phase-gate signal
-wicked-bus subscribe --filter 'wicked.garden.gate.*'
+# Every archetype event, e.g. each phase approval
+wicked-bus subscribe --plugin my-consumer --filter 'wicked.garden.archetype.*'
 
-# Every phase transition
-wicked-bus subscribe --filter 'wicked.crew.phase.*'
+# Only the approvals somebody confirmed by name
+wicked-bus subscribe --plugin my-consumer --filter 'wicked.garden.archetype.hard_gate_passed'
 ```
+
+`wicked.garden.archetype.*` also delivers `wicked.garden.archetype.classified`:
+garden classified a prompt into a work shape. That one is not about a phase.
 
 ### Why they are separate
 
-The two gates answer different questions — *does this evidence clear QE?* versus
-*may this workflow phase advance?* — run in different products, and are **not
-interchangeable**. Keeping them in distinct namespaces (`wicked.qe.gate.*` versus
-`wicked.garden.gate.*`) means one filter never sweeps in the other gate's
+The two answer different questions — *does this evidence clear QE?* versus
+*did this workflow phase advance?* — and are **not interchangeable**. Keeping
+them in distinct namespaces (`wicked.qe.gate.*` versus
+`wicked.garden.archetype.*`) means one filter never sweeps in the other's
 stream. Add the `@domain` suffix (`wicked.qe.gate.*@qe`,
-`wicked.garden.gate.*@wicked-garden`) when you want to be explicit about the
-producer. These are the events actually emitted today; `wicked.gate.cleared`
-and a unified gate-outcome namespace are **not** real — do not subscribe to or
-emit them.
+`wicked.garden.archetype.*@wicked-garden`) when you want to be explicit about
+the producer.
+
+The events in the two tables above were checked against garden's source on
+2026-12-25. Some other gate names appear in catalogs, but nothing puts them on
+the bus: `wicked.garden.gate.decided`, `wicked.garden.gate.blocked` and
+`wicked.crew.phase.transitioned`. `wicked.gate.cleared` and a unified
+gate-outcome namespace are **not** real either. Do not subscribe to or emit any
+of them.
 
 ## Payload Conventions
 
@@ -439,10 +449,11 @@ def emit_to_bus(event_type, domain, payload, timeout_ms=100):
 
 ### "I'm seeing WB-003 (cursor behind)"
 
-Your cursor is pointing at an event that was already swept. You missed events between your cursor position and the oldest remaining event. Reset with:
+Your cursor is pointing at an event that was already swept. You missed events between your cursor position and the oldest remaining event. `wicked-bus subscribe` recovers by itself, unless you pass `--on-stale fail`. If your code calls `poll`, reset the cursor to the oldest event left, so nothing that survived is skipped. The error names it
+(`oldest_available_event_id`):
 
 ```bash
-wicked-bus replay --cursor-id {your-cursor} --event-id {latest-event-id}
+wicked-bus replay --cursor-id {your-cursor} --from-event-id {oldest_available_event_id}
 ```
 
 To prevent this, poll frequently enough that events don't age out before you read them.

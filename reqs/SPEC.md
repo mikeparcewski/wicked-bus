@@ -806,7 +806,8 @@ wicked-bus guarantees at-least-once delivery per subscriber via the cursor mecha
    ```
 6. Next poll starts from `last_event_id = N + 1`
 
-**Cursor advancement is explicit** — the subscriber must ack. wicked-bus never auto-advances.
+**Cursor advancement**: with the API (`poll`, `ack`) it is explicit, the subscriber must ack. The CLI's
+`subscribe` acks each event itself once it has printed it, unless `--no-ack` is given.
 
 ### Poll Parameters
 

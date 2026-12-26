@@ -69,7 +69,21 @@ but does **not** expose the CLI — prefix CLI calls with `npx` in that case).
 wicked-bus init
 ```
 
-Creates `~/.something-wicked/wicked-bus/` with a WAL-mode SQLite database.
+Creates `~/.something-wicked/wicked-bus/` with a WAL-mode SQLite database. Run it even if npm
+warned that it skipped the package's postinstall script: `init` creates the data directory itself.
+
+### Subscribe to events
+
+```bash
+# Every task event of my-plugin, e.g. wicked.myplugin.task.completed
+wicked-bus subscribe --plugin my-consumer --filter 'wicked.myplugin.task.*'
+```
+
+Streams events as NDJSON until you stop it. `--plugin` is required: it names the subscriber, and your
+place in the stream is kept per plugin and filter. Use `--filter` with wildcards and `@domain` scoping.
+
+A new subscription starts at the latest event, so leave this running and emit from a second terminal.
+To read what is already in the bus as well, add `--cursor-init oldest` the first time you subscribe.
 
 ### Emit an event
 
@@ -79,14 +93,6 @@ wicked-bus emit \
   --domain my-plugin \
   --payload '{"taskId": "abc", "status": "done"}'
 ```
-
-### Subscribe to events
-
-```bash
-wicked-bus subscribe --filter 'wicked.myplugin.task.*'
-```
-
-Streams events as NDJSON. Use `--filter` with wildcards and `@domain` scoping.
 
 ## Programmatic API
 
@@ -100,32 +106,29 @@ import { emit, poll, ack, register, loadConfig, openDb } from 'wicked-bus';
 const config = loadConfig();
 const db = openDb(config);
 
+// Subscribe first: 'latest' delivers only what is emitted from here on.
+// Each call adds a subscription, so keep sub.cursor_id and reuse it.
+const sub = register(db, {
+  plugin: 'my-consumer',
+  role: 'subscriber',
+  filter: 'wicked.mydeploy.deploy.*',
+  cursor_init: 'latest',
+});
+
 // Emit
-const result = emit(db, config, {
+emit(db, config, {
   event_type: 'wicked.mydeploy.deploy.completed',
   domain: 'my-deploy',
   subdomain: 'deploy.production',
   payload: { version: '2.0.0' },
 });
 
-// Subscribe
-const sub = register(db, {
-  plugin: 'my-consumer',
-  role: 'subscriber',
-  event_type_filter: 'wicked.mydeploy.deploy.*',
-  cursor_init: 'latest',
-});
-
 // Poll
-const events = poll(db, config, {
-  cursor_id: sub.cursor_id,
-  filter: 'wicked.mydeploy.deploy.*',
-});
+const events = poll(db, sub.cursor_id);
 
 // Acknowledge
-if (events.events.length > 0) {
-  const lastId = events.events.at(-1).event_id;
-  ack(db, { cursor_id: sub.cursor_id, event_id: lastId });
+if (events.length > 0) {
+  ack(db, sub.cursor_id, events.at(-1).event_id);
 }
 
 db.close();

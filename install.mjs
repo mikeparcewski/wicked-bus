@@ -59,9 +59,31 @@ const CLI_TARGETS = [
   { name: "antigravity", dir: join(home, ".antigravity", "skills"), platform: "antigravity" },
 ];
 
-console.log("wicked-bus installer\n");
-
 const args = argv.slice(2);
+
+// Help: print usage before any detection or filesystem work, and exit 0, or 1
+// where it stands in place of an option's value (as the wicked-bus CLI does).
+const isHelp = (arg) => arg === "--help" || arg === "-h";
+if (args.some(isHelp)) {
+  console.log(`wicked-bus-install: install the wicked-bus skills into your AI CLIs
+
+USAGE
+  wicked-bus-install [options]
+
+OPTIONS
+  (no options)    Install into every supported CLI found
+  --cli=<name>    Install into one CLI only (comma-separated for several)
+  --path=<dir>    Install into a specific config root, e.g. --path=~/.claude
+  -h, --help      Show this help`);
+  const at = args.findIndex((arg, i) => isHelp(arg) && ["--cli", "--path"].includes(args[i - 1]));
+  if (at !== -1) {
+    console.error(`Error: ${args[at - 1]} needs a value, got ${args[at]}: printed help, installed nothing`);
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+console.log("wicked-bus installer\n");
 
 // Flag parser supporting both --flag=value and --flag value forms, plus
 // narrow string-boolean coercion ("true" / "false" → booleans). Previously

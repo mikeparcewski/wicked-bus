@@ -41,6 +41,19 @@ function parseArgs(argv) {
   return args;
 }
 
+// The options that stand alone. Any other option takes a value, so a new option
+// missing from this list makes a misplaced `-h` fail instead of pass unnoticed.
+const SWITCHES = new Set([
+  '--json', '--force', '--dry-run', '--archive', '--tiered', '--once', '--drain',
+  '--no-ack', '--include-deregistered', '--detach', '--detached', '--rotate-token',
+]);
+
+const isHelp = (arg) => arg === '--help' || arg === '-h';
+
+function takesValue(arg) {
+  return arg !== undefined && arg.startsWith('--') && !isHelp(arg) && !SWITCHES.has(arg);
+}
+
 function printUsage() {
   const usage = {
     usage: 'wicked-bus <command> [options]',
@@ -49,7 +62,7 @@ function printUsage() {
       'cleanup', 'register', 'deregister', 'list', 'ack',
       'dlq', 'daemon', 'ui',
     ],
-    global_flags: ['--db-path <path>', '--json', '--log-level <level>'],
+    global_flags: ['-h, --help', '--db-path <path>', '--json', '--log-level <level>'],
   };
   process.stdout.write(JSON.stringify(usage, null, 2) + '\n');
 }
@@ -77,6 +90,29 @@ async function main() {
   if (command === '--version' || command === '-v') {
     process.stdout.write(readVersion() + '\n');
     process.exit(0);
+  }
+
+  // Help wins over the command, wherever it appears, and is answered here so
+  // that no command opens or changes the store first.
+  if (argv.some(isHelp)) {
+    if (command === 'subscribe') {
+      const { printSubscribeUsage } = await import('./cmd-subscribe.js');
+      printSubscribeUsage();
+    } else {
+      printUsage();
+    }
+    // Where an option's value belongs, the caller may have meant a command to
+    // run (`emit ... --subdomain -h`): say it did not, and fail.
+    const at = argv.findIndex((arg, i) => isHelp(arg) && takesValue(argv[i - 1]));
+    if (at !== -1) {
+      const err = new WBError('WB-001', 'INVALID_EVENT_SCHEMA', {
+        message: `${argv[at - 1]} needs a value, got ${argv[at]}: printed help, ran nothing`,
+        reason: 'help in place of an option value',
+      });
+      process.stderr.write(JSON.stringify(err.toJSON()) + '\n');
+      process.exitCode = EXIT_CODES['WB-001'];
+    }
+    return;
   }
 
   const flagArgv = argv.slice(1);

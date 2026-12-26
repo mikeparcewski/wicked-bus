@@ -21,7 +21,7 @@ const SUBSCRIBE_USAGE = {
   },
   options: {
     '--filter <pattern>':
-      "Event type filter, e.g. 'wicked.test.run.*' or '*@wicked-testing'. Default: all events.",
+      "Event type filter, e.g. 'wicked.test.run.*' or '*@wicked-garden'. Default: all events.",
     '--cursor-id <id>':
       'Resume an explicit cursor instead of resolving one by (plugin, filter).',
     '--cursor-init <oldest|latest>':
@@ -53,12 +53,9 @@ const SUBSCRIBE_USAGE = {
   ],
 };
 
-/**
- * True when the user asked for help. `--help` is captured by the arg parser as
- * `args.help`; the short `-h` form is not a `--flag`, so it lands in positionals.
- */
-function wantsHelp(args) {
-  return args.help === true || (args._positional || []).includes('-h');
+/** Print the subscribe usage. The CLI router calls this for `--help` and `-h`. */
+export function printSubscribeUsage() {
+  process.stdout.write(JSON.stringify(SUBSCRIBE_USAGE, null, 2) + '\n');
 }
 
 /**
@@ -111,14 +108,8 @@ function recoverFromStale(db, cursorId, err) {
 }
 
 export async function cmdSubscribe(args, globals) {
-  // Help and argument validation happen BEFORE any DB access so `--help`
-  // never falls through to a confusing SQLite error, and a missing required
+  // Argument validation happens BEFORE any DB access so a missing required
   // arg fails fast with a structured, non-zero-exit WBError.
-  if (wantsHelp(args)) {
-    process.stdout.write(JSON.stringify(SUBSCRIBE_USAGE, null, 2) + '\n');
-    return;
-  }
-
   const plugin = args.plugin;
   if (!plugin || plugin === true) {
     throw new WBError('WB-001', 'INVALID_EVENT_SCHEMA', {

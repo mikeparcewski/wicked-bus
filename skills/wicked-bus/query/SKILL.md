@@ -41,7 +41,7 @@ sqlite3 ~/.something-wicked/wicked-bus/bus.db \
 
 ```bash
 sqlite3 ~/.something-wicked/wicked-bus/bus.db \
-  "SELECT event_id, domain, subdomain, datetime(emitted_at/1000, 'unixepoch') as time FROM events WHERE event_type = 'wicked.crew.phase.completed' ORDER BY event_id DESC LIMIT 10;"
+  "SELECT event_id, domain, subdomain, datetime(emitted_at/1000, 'unixepoch') as time FROM events WHERE event_type = 'wicked.qe.gate.passed' ORDER BY event_id DESC LIMIT 10;"
 ```
 
 ### Events by domain
@@ -109,12 +109,14 @@ npx wicked-bus list --include-deregistered --json
 ### "WB-003: Cursor behind oldest event"
 
 The subscriber's cursor is behind the oldest event in the table. Events
-between the cursor and the oldest event were swept (deleted after
-`dedup_expires_at`). These events are permanently lost for this subscriber.
+between the cursor and the oldest event were swept. These events are permanently lost for this subscriber.
 
-**Fix**: Reset the cursor to the current position:
+**Fix**: `wicked-bus subscribe` recovers by itself, unless `--on-stale fail` is set. If your code calls `poll`,
+reset the cursor to the oldest event left, so nothing that survived is skipped. The error names it
+(`oldest_available_event_id`):
+
 ```bash
-npx wicked-bus replay --cursor-id {cursor_id} --event-id {latest_event_id}
+npx wicked-bus replay --cursor-id {cursor_id} --from-event-id {oldest_available_event_id}
 ```
 
 ### "Events seem to disappear"

@@ -161,7 +161,7 @@ documentation for the event catalog.
 ```bash
 wicked-bus register \
   --role provider \
-  --domain my-plugin \
+  --plugin my-plugin \
   --events "wicked.myplugin.task.completed,wicked.myplugin.task.failed" \
   --schema-version 1.0.0
 ```
@@ -224,14 +224,14 @@ Subscribers declare a filter pattern and a cursor initialization mode.
 # The producer is the 2nd type segment, so this filter is already scoped to `test`.
 wicked-bus register \
   --role subscriber \
-  --domain my-consumer \
+  --plugin my-consumer \
   --filter 'wicked.test.run.*' \
   --cursor-init latest
 
 # Same events, additionally pinned to the full domain via the @ column filter
 wicked-bus register \
   --role subscriber \
-  --domain my-consumer \
+  --plugin my-consumer \
   --filter 'wicked.test.run.*@wicked-testing' \
   --cursor-init latest
 ```
@@ -286,10 +286,15 @@ a specific domain.
 ```bash
 # Enter polling loop (NDJSON output, Ctrl-C to exit)
 wicked-bus subscribe \
-  --domain my-consumer \
-  --filter 'wicked.run.*@wicked-testing' \
-  --cursor-id c3d4e5f6-...
+  --plugin my-consumer \
+  --filter 'wicked.test.run.*@wicked-testing' \
+  --cursor-id c3d4e5f6-... \
+  --no-ack
 ```
+
+With `--no-ack` your program confirms each event itself with `wicked-bus ack` once it has processed it;
+until then the event is printed again at every poll. Without it, `subscribe` confirms an event as soon as it has printed it: one your program had received but
+not finished when it stopped does not come back.
 
 Each event is printed as a JSON object on its own line (NDJSON format):
 ```
@@ -300,14 +305,15 @@ Each event is printed as a JSON object on its own line (NDJSON format):
 ### Programmatic poll (Node.js)
 
 ```javascript
-import { poll, ack } from 'wicked-bus';
+import { poll, ack, loadConfig, openDb } from 'wicked-bus';
 
-const cursorId = 'c3d4e5f6-...';
+const db = openDb(loadConfig());
+const cursorId = 'c3d4e5f6-...'; // from register
 const processed = new Map(); // idempotency_key → true
 
 async function processLoop() {
   while (true) {
-    const events = await poll(cursorId, { batchSize: 100 });
+    const events = poll(db, cursorId, { batchSize: 100 });
 
     for (const event of events) {
       // Deduplication: skip if already processed
@@ -317,7 +323,7 @@ async function processLoop() {
       processed.set(event.idempotency_key, true);
 
       // Acknowledge after each successful event
-      await ack(cursorId, event.event_id);
+      ack(db, cursorId, event.event_id);
     }
 
     // Wait before next poll
@@ -342,7 +348,7 @@ for (const event of events) {
 // Ack the entire batch at the highest event_id
 if (events.length > 0) {
   const lastEventId = events[events.length - 1].event_id;
-  await ack(cursorId, lastEventId);
+  ack(db, cursorId, lastEventId);
 }
 ```
 
@@ -353,7 +359,9 @@ event 50 but before acking, events 1–50 are all re-delivered on restart.
 
 ## 6. Acknowledging Events
 
-Acknowledgment is explicit and mandatory. wicked-bus never auto-advances the cursor.
+With `poll()`, acknowledgment is explicit and mandatory: it never advances the cursor. The
+`wicked-bus subscribe` command acknowledges each event once it is printed, so a restart skips printed
+events you had not processed; pass `--no-ack` to acknowledge them yourself.
 
 ### CLI ack
 
@@ -526,13 +534,14 @@ emit_domain_event('task_completed', task.id, {'status': 'done', 'duration_ms': 8
 ```javascript
 // consumer/index.mjs — watch for test run completions
 
-import { register, poll, ack } from 'wicked-bus';
+import { register, poll, ack, loadConfig, openDb } from 'wicked-bus';
 
-const { cursor_id: cursorId } = await register({
+const db = openDb(loadConfig());
+const { cursor_id: cursorId } = register(db, {
   role: 'subscriber',
-  domain: 'my-consumer',
-  filter: 'wicked.run.*@wicked-testing',  // all run events from wicked-testing
-  cursorInit: 'latest',
+  plugin: 'my-consumer',
+  filter: 'wicked.test.run.*@wicked-testing',  // e.g. wicked.test.run.completed
+  cursor_init: 'latest',
 });
 
 console.log(`Registered. Cursor: ${cursorId}`);
@@ -542,17 +551,18 @@ const seen = new Set();
 async function runLoop() {
   while (true) {
     try {
-      const events = await poll(cursorId, { batchSize: 50 });
+      const events = poll(db, cursorId, { batchSize: 50 });
 
       for (const event of events) {
         if (seen.has(event.idempotency_key)) continue;
 
-        console.log(`[${event.event_type}] run=${event.payload.runId} status=${event.payload.status}`);
+        const { runId, status } = JSON.parse(event.payload);
+        console.log(`[${event.event_type}] run=${runId} status=${status}`);
         seen.add(event.idempotency_key);
-        await ack(cursorId, event.event_id);
+        ack(db, cursorId, event.event_id);
       }
     } catch (err) {
-      if (err.code === 'WB-003') {
+      if (err.error === 'WB-003') {
         console.error('Cursor behind TTL window. Resetting to oldest available.');
         // Use wicked-bus replay CLI or programmatic API to reset
         break;
