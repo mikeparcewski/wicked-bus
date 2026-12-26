@@ -288,8 +288,13 @@ a specific domain.
 wicked-bus subscribe \
   --plugin my-consumer \
   --filter 'wicked.test.run.*@wicked-testing' \
-  --cursor-id c3d4e5f6-...
+  --cursor-id c3d4e5f6-... \
+  --no-ack
 ```
+
+With `--no-ack` your program confirms each event itself with `wicked-bus ack` once it has processed it;
+until then the event is printed again at every poll. Without it, `subscribe` confirms an event as soon as it has printed it: one your program had received but
+not finished when it stopped does not come back.
 
 Each event is printed as a JSON object on its own line (NDJSON format):
 ```

@@ -231,7 +231,7 @@ When a wicked-garden project runs in archetype mode, its phase manager
 | `wicked.garden.archetype.hard_gate_passed` | The approval carried a named confirmer — `confirmed_by` and `confirmation_evidence` |
 | `wicked.garden.archetype.completed` | The approval completed the project — carries `final_phase` |
 
-These announce approvals only: a phase that is not approved emits nothing.
+Apart from `created`, these announce approvals only: a phase that is not approved emits nothing.
 
 ```bash
 # Every archetype event, e.g. each phase approval
